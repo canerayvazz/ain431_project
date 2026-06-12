@@ -1,7 +1,3 @@
-"""
-Batch dataset analysis: UCF inference + Grad-CAM + LIME + faithfulness metrics → ``results.csv``.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -39,12 +35,6 @@ def run_analysis(
     metric_steps: int = 8,
     skip_lime: bool = False,
 ) -> pd.DataFrame:
-    """
-    Load ``n_samples`` real + ``n_samples`` fake images, run inference, Grad-CAM, LIME,
-    faithfulness metrics, save artifacts and ``results.csv``.
-
-    ``n_samples`` is **per class** (100 → 200 rows total).
-    """
     root = _project_root()
     weights_path = Path(weights_path or root / "DeepfakeBench" / "training" / "pretrained" / "ucf_best.pth")
     config_path = Path(config_path or root / "DeepfakeBench" / "training" / "config" / "detector" / "ucf.yaml")

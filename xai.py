@@ -1,10 +1,3 @@
-"""
-XAI utilities for the UCF detector (DeepfakeBench).
-
-- **Grad-CAM** (gradient-based, model-specific): ``encoder_f`` forgery branch.
-- **LIME** (perturbation-based, model-agnostic): superpixel attribution.
-"""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -26,8 +19,6 @@ PredictFn = Callable[[np.ndarray], np.ndarray]
 
 
 class _UCFLogitWrapper(nn.Module):
-    """Maps a plain image batch to UCF common-head logits (B, 2)."""
-
     def __init__(self, ucf: nn.Module) -> None:
         super().__init__()
         self.ucf = ucf
@@ -45,7 +36,6 @@ def load_rgb01(
     image_path: Union[str, Path],
     resolution: int,
 ) -> np.ndarray:
-    """BGR read → RGB float32 ``[H, W, 3]`` in ``[0, 1]`` at model resolution."""
     image_path = Path(image_path)
     img = cv2.imread(str(image_path))
     if img is None:
@@ -63,15 +53,6 @@ def create_predict_fn(
     std: Tuple[float, float, float] = (0.5, 0.5, 0.5),
     resolution: int = 256,
 ) -> PredictFn:
-    """
-    Model-agnostic batch predictor for LIME / faithfulness metrics.
-
-    Args:
-        images: ``(N, H, W, 3)`` RGB, float ``[0, 1]`` or uint8 ``[0, 255]``.
-
-    Returns:
-        Softmax probabilities ``(N, 2)`` — index 0=real, 1=fake.
-    """
     normalize = T.Normalize(mean=mean, std=std)
 
     def predict_fn(images: np.ndarray) -> np.ndarray:
@@ -98,22 +79,16 @@ def create_predict_fn(
 
 
 def get_target_layer(model: nn.Module) -> nn.Module:
-    """
-    Return a convolutional module on the forgery encoder suitable for Grad-CAM.
-
-    Prefer the last ``SeparableConv2d`` in the Xception exit flow (``conv4``).
-    If the structure changes, inspect ``print(model.encoder_f)`` and adjust here.
-    """
     enc = getattr(model, "encoder_f", None)
     if enc is None:
         raise AttributeError(
-            "Model has no ``encoder_f``. Pass the raw UCF detector (same object as UCFInference.model)."
+            "Model has no encoder_f. Pass the raw UCF detector (same object as UCFInference.model)."
         )
     conv4 = getattr(enc, "conv4", None)
     if isinstance(conv4, nn.Module):
         return conv4
     raise AttributeError(
-        "encoder_f has no ``conv4``. Paste ``print(model)`` / ``print(model.encoder_f)`` for layer pick."
+        "encoder_f has no conv4. Inspect print(model) / print(model.encoder_f) for layer pick."
     )
 
 
@@ -126,13 +101,6 @@ def generate_heatmap(
     denorm_mean: Tuple[float, float, float] = (0.5, 0.5, 0.5),
     denorm_std: Tuple[float, float, float] = (0.5, 0.5, 0.5),
 ) -> Tuple[np.ndarray, np.ndarray]:
-    """
-    Run Grad-CAM on a single preprocessed batch (B=1), same tensor as ``UCFInference.preprocess``.
-
-    Returns:
-        ``heatmap``: float32 ``[H, W]`` in ``[0, 1]``.
-        ``overlay``: uint8 RGB ``[H, W, 3]`` for display.
-    """
     if image_tensor.dim() != 4 or image_tensor.size(0) != 1:
         raise ValueError("Grad-CAM helper expects a single image: tensor shape [1, 3, H, W].")
 
@@ -176,7 +144,6 @@ def generate_heatmap(
 
 
 def smooth_saliency(saliency: np.ndarray, sigma: float = 10.0) -> np.ndarray:
-    """Blur blocky superpixel maps so overlays look closer to Grad-CAM."""
     sal = normalize_saliency(saliency)
     blurred = cv2.GaussianBlur(sal, (0, 0), sigmaX=sigma, sigmaY=sigma)
     return normalize_saliency(blurred)
@@ -188,7 +155,6 @@ def build_saliency_overlay(
     *,
     blur_sigma: float = 10.0,
 ) -> Tuple[np.ndarray, np.ndarray]:
-    """Grad-CAM-style JET overlay on the original image."""
     h, w = image_rgb01.shape[:2]
     mask = cv2.resize(saliency.astype(np.float32), (w, h), interpolation=cv2.INTER_LINEAR)
     mask = smooth_saliency(mask, sigma=blur_sigma)
@@ -202,12 +168,6 @@ def lime_overlay_for_display(
     *,
     blur_sigma: float = 10.0,
 ) -> np.ndarray:
-    """
-    Return a Grad-CAM-like LIME overlay for UI.
-
-    Prefers a saved overlay when it clearly differs from the original; otherwise
-    rebuilds from the saved JET heatmap PNG (batch artifacts).
-    """
     overlay_path = Path(overlay_path)
     original_path = Path(original_path)
 
@@ -236,7 +196,6 @@ def lime_overlay_for_display(
 
 
 def _lime_segments_to_heatmap(explanation: lime_image.ImageExplanation, label: int) -> np.ndarray:
-    """Dense saliency map from LIME segment weights (positive contributions only)."""
     segments = explanation.segments
     weights = dict(explanation.local_exp[label])
     heatmap = np.zeros(segments.shape, dtype=np.float32)
@@ -254,13 +213,6 @@ def generate_lime_explanation(
     num_samples: int = 500,
     num_features: int = 12,
 ) -> Tuple[np.ndarray, np.ndarray]:
-    """
-    Run LIME on a single RGB image (``[H, W, 3]`` float ``[0, 1]``).
-
-    Returns:
-        ``heatmap``: float32 saliency ``[H, W]``.
-        ``overlay``: uint8 RGB with positive superpixels highlighted.
-    """
     if image_rgb01.ndim != 3 or image_rgb01.shape[2] != 3:
         raise ValueError("LIME expects H×W×3 RGB in [0, 1].")
 
@@ -289,7 +241,6 @@ def _tensor_to_rgb01(
     mean: Tuple[float, float, float],
     std: Tuple[float, float, float],
 ) -> np.ndarray:
-    """Invert ToTensor + Normalize for overlay (per-channel)."""
     mean_t = chw.new_tensor(mean).view(3, 1, 1)
     std_t = chw.new_tensor(std).view(3, 1, 1)
     x = chw * std_t + mean_t
@@ -307,9 +258,6 @@ def save_heatmap_outputs(
     *,
     prefix: str = "",
 ) -> Tuple[Path, Path, Path]:
-    """
-    Write ``{stem}_{prefix}original.png``, ``{stem}_{prefix}heatmap.png``, ``{stem}_{prefix}overlay.png``.
-    """
     original_path = Path(original_path)
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)

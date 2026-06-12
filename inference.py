@@ -1,10 +1,3 @@
-"""
-UCF detector inference using DeepfakeBench weights.
-
-Imports are deferred until ``training`` is on ``sys.path`` so DeepfakeBench
-internal imports (``from detectors import ...``, ``from networks import ...``) resolve.
-"""
-
 from __future__ import annotations
 
 import importlib
@@ -39,7 +32,7 @@ def _ensure_deepfakebench_on_path() -> Path:
     if not training.is_dir():
         raise FileNotFoundError(
             f"DeepfakeBench training dir not found: {training}. "
-            "Clone DeepfakeBench next to this file (see cursor_prompt.md Adım 0)."
+            "Clone DeepfakeBench next to this project (see README)."
         )
     t = str(training)
     if t not in sys.path:
@@ -48,7 +41,6 @@ def _ensure_deepfakebench_on_path() -> Path:
 
 
 def _resolve_config_paths(config: dict, bench_root: Path) -> dict:
-    """Turn yaml-relative paths (./training/...) into absolute paths under DeepfakeBench."""
     cfg = dict(config)
     pre = cfg.get("pretrained")
     if isinstance(pre, str) and not os.path.isabs(pre):
@@ -58,11 +50,7 @@ def _resolve_config_paths(config: dict, bench_root: Path) -> dict:
 
 
 def _get_ucf_detector_class(training_dir: Path) -> Type[Any]:
-    """
-    Load only ``UCFDetector`` without executing ``detectors/__init__.py``
-    (that module imports SLADD → dataset → ``dlib``, which is often missing on Windows).
-    """
-    from metrics.registry import DETECTOR  # noqa: PLC0415
+    from metrics.registry import DETECTOR
 
     if "ucf" in DETECTOR.data:
         return DETECTOR["ucf"]
@@ -94,8 +82,6 @@ def _get_ucf_detector_class(training_dir: Path) -> Type[Any]:
 
 
 class UCFInference:
-    """Load UCF from DeepfakeBench and run single-image classification."""
-
     def __init__(
         self,
         weights_path: Union[str, Path],
@@ -141,10 +127,6 @@ class UCFInference:
         self._normalize = T.Normalize(mean=self._mean, std=self._std)
 
     def preprocess(self, image_path: Union[str, Path]) -> torch.Tensor:
-        """
-        Match DeepfakeBench test pipeline (``abstract_dataset`` / ``load_rgb``):
-        BGR read → RGB, resize to ``config['resolution']`` square, ToTensor, Normalize.
-        """
         image_path = Path(image_path)
         img = cv2.imread(str(image_path))
         if img is None:
@@ -161,11 +143,6 @@ class UCFInference:
 
     @torch.no_grad()
     def predict(self, image_path: Union[str, Path]) -> dict[str, Any]:
-        """
-        Returns:
-            ``label``: ``\"real\"`` or ``\"fake\"`` (argmax on common-head logits).
-            ``confidence``: probability of the predicted class in ``[0, 1]``.
-        """
         batch = self.preprocess(image_path).to(self.device, non_blocking=True)
         data_dict = {
             "image": batch,

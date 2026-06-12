@@ -1,7 +1,3 @@
-"""
-Streamlit UI: UCF + Grad-CAM + LIME + faithfulness metrics + LLM audit.
-"""
-
 from __future__ import annotations
 
 import base64
@@ -20,9 +16,6 @@ import streamlit as st
 from dotenv import load_dotenv
 from PIL import Image
 
-# ---------------------------------------------------------------------------
-# Denetim API: "gemini" veya "groq"
-# ---------------------------------------------------------------------------
 LLM_PROVIDER = "gemini"
 
 load_dotenv()
@@ -106,12 +99,12 @@ def _inject_styles() -> None:
 
 def _render_prediction(label: str, confidence: float) -> None:
     cls = "real" if label == "real" else "fake"
-    tr = "Gerçek" if label == "real" else "Sahte"
+    display = "Real" if label == "real" else "Fake"
     pct = confidence * 100.0
     st.markdown(
         f'<div class="pred-box {cls}">'
-        f'<div><div class="label {cls}">{tr}</div>'
-        f'<span style="color:{_THEME["muted"]};font-size:0.9rem;">Model tahmini</span></div>'
+        f'<div><div class="label {cls}">{display}</div>'
+        f'<span style="color:{_THEME["muted"]};font-size:0.9rem;">Model prediction</span></div>'
         f'<div class="conf">{pct:.1f}%</div></div>',
         unsafe_allow_html=True,
     )
@@ -129,7 +122,7 @@ def _render_method_badge(name: str, category: str, variant: str) -> None:
 def _render_audit(text: str, provider: str) -> None:
     safe = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
     st.markdown(
-        f'<div class="audit-box"><strong>{provider.capitalize()} denetimi</strong><br><br>{safe}</div>',
+        f'<div class="audit-box"><strong>{provider.capitalize()} audit</strong><br><br>{safe}</div>',
         unsafe_allow_html=True,
     )
 
@@ -155,7 +148,7 @@ st.set_page_config(
 def _active_llm_provider() -> str:
     name = os.getenv("LLM_PROVIDER", LLM_PROVIDER).strip().lower()
     if name not in ("gemini", "groq"):
-        raise ValueError(f"Geçersiz LLM_PROVIDER: {name!r}. 'gemini' veya 'groq' kullanın.")
+        raise ValueError(f"Invalid LLM_PROVIDER: {name!r}. Use 'gemini' or 'groq'.")
     return name
 
 
@@ -196,27 +189,27 @@ def _pil_to_jpeg_data_url(img: Image.Image) -> str:
 
 def _audit_prompt(prediction: str, confidence: float, metrics: dict[str, float]) -> str:
     pct = confidence * 100.0
-    return f"""Sen bir yapay zeka denetçisisin. Sana üç görsel verildi:
-1. Orijinal yüz görseli
-2. Grad-CAM overlay (gradient tabanlı, model-specific açıklama)
-3. LIME overlay (perturbation tabanlı, model-agnostic açıklama)
+    return f"""You are an AI auditor. You are given three images:
+1. Original face image
+2. Grad-CAM overlay (gradient-based, model-specific explanation)
+3. LIME overlay (perturbation-based, model-agnostic explanation)
 
-Model tahmini: {prediction}, güven: {pct:.1f}%
+Model prediction: {prediction}, confidence: {pct:.1f}%
 
-Sayısal faithfulness metrikleri (bu görsel için):
-- Grad-CAM deletion AUC: {metrics.get('gradcam_deletion_auc', 0):.3f} (düşük = önemli bölgeler silinince güven hızlı düşüyor)
+Numerical faithfulness metrics (for this image):
+- Grad-CAM deletion AUC: {metrics.get('gradcam_deletion_auc', 0):.3f} (lower = confidence drops faster when important regions are removed)
 - LIME deletion AUC: {metrics.get('lime_deletion_auc', 0):.3f}
-- Grad-CAM insertion AUC: {metrics.get('gradcam_insertion_auc', 0):.3f} (yüksek = önemli bölgeler eklenince güven hızlı artıyor)
+- Grad-CAM insertion AUC: {metrics.get('gradcam_insertion_auc', 0):.3f} (higher = confidence rises faster when important regions are added)
 - LIME insertion AUC: {metrics.get('lime_insertion_auc', 0):.3f}
-- İki yöntem uyumu (Spearman): {metrics.get('agreement_spearman', 0):.3f}
+- Cross-method agreement (Spearman): {metrics.get('agreement_spearman', 0):.3f}
 
-Lütfen şunları analiz et:
-1. İki XAI yöntemi tutarlı mı? Yüz/deepfake izlerine mi bakıyorlar?
-2. Alakasız bölgelere (arka plan, saç, kenar) odaklanma var mı?
-3. Metrikler açıklamaların modele ne kadar sadık olduğunu destekliyor mu?
-4. Bu tahmine güvenilir mi?
+Please analyze:
+1. Are the two XAI methods consistent? Do they focus on face/deepfake artifacts?
+2. Is there focus on irrelevant regions (background, hair, edges)?
+3. Do the metrics support how faithful the explanations are to the model?
+4. Is this prediction trustworthy?
 
-Teknik olmayan bir kullanıcının anlayacağı şekilde, max 180 kelime ile açıkla."""
+Explain in plain language for a non-technical user, max 180 words."""
 
 
 def _audit_images(
@@ -228,7 +221,7 @@ def _audit_images(
     for path in (gradcam_overlay_path, lime_overlay_path):
         ov_bgr = cv2.imread(str(path))
         if ov_bgr is None:
-            raise FileNotFoundError(f"Overlay okunamadı: {path}")
+            raise FileNotFoundError(f"Could not read overlay: {path}")
     img2 = Image.fromarray(cv2.cvtColor(cv2.imread(str(gradcam_overlay_path)), cv2.COLOR_BGR2RGB))
     img3 = Image.fromarray(cv2.cvtColor(cv2.imread(str(lime_overlay_path)), cv2.COLOR_BGR2RGB))
     return img1, img2, img3
@@ -246,7 +239,7 @@ def _get_llm_audit_gemini(
 
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
-        raise RuntimeError("GEMINI_API_KEY tanımlı değil (.env dosyasına ekleyin).")
+        raise RuntimeError("GEMINI_API_KEY is not set (add it to the .env file).")
 
     model_id = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
     genai.configure(api_key=api_key)
@@ -265,7 +258,7 @@ def _get_llm_audit_gemini(
     if response.candidates:
         parts = response.candidates[0].content.parts
         return "".join(getattr(p, "text", "") for p in parts).strip()
-    raise RuntimeError("Gemini yanıtı boş veya engellendi (safety).")
+    raise RuntimeError("Gemini returned an empty or blocked response (safety filter).")
 
 
 def _get_llm_audit_groq(
@@ -280,7 +273,7 @@ def _get_llm_audit_groq(
 
     api_key = os.getenv("GROQ_API_KEY")
     if not api_key:
-        raise RuntimeError("GROQ_API_KEY tanımlı değil (.env dosyasına ekleyin).")
+        raise RuntimeError("GROQ_API_KEY is not set (add it to the .env file).")
 
     model_id = os.getenv(
         "GROQ_MODEL",
@@ -310,7 +303,7 @@ def _get_llm_audit_groq(
 
     text = (completion.choices[0].message.content or "").strip()
     if not text:
-        raise RuntimeError("Groq yanıtı boş.")
+        raise RuntimeError("Groq returned an empty response.")
     return text
 
 
@@ -343,9 +336,9 @@ def get_llm_audit(
 
 
 def _render_faithfulness_cards(metrics: dict[str, float]) -> None:
-    st.markdown("**XAI faithfulness metrikleri** (bu görsel)")
+    st.markdown("**XAI faithfulness metrics** (this image)")
     st.caption(
-        "Deletion AUC ↓ daha iyi · Insertion AUC ↑ daha iyi · Spearman ↑ iki yöntem daha uyumlu"
+        "Deletion AUC ↓ better · Insertion AUC ↑ better · Spearman ↑ more agreement between methods"
     )
 
     c1, c2, c3, c4, c5 = st.columns(5)
@@ -353,30 +346,30 @@ def _render_faithfulness_cards(metrics: dict[str, float]) -> None:
     c2.metric("LIME Del. AUC", f"{metrics['lime_deletion_auc']:.3f}")
     c3.metric("Grad-CAM Ins. AUC", f"{metrics['gradcam_insertion_auc']:.3f}")
     c4.metric("LIME Ins. AUC", f"{metrics['lime_insertion_auc']:.3f}")
-    c5.metric("Uyum (Spearman)", f"{metrics['agreement_spearman']:.3f}")
+    c5.metric("Agreement (Spearman)", f"{metrics['agreement_spearman']:.3f}")
 
     c6, c7, c8 = st.columns(3)
     c6.metric("Grad-CAM Avg. Drop", f"{metrics['gradcam_average_drop']:.3f}")
     c7.metric("LIME Avg. Drop", f"{metrics['lime_average_drop']:.3f}")
-    c8.metric("IoU@10% (üst pikseller)", f"{metrics['agreement_iou_top10']:.3f}")
+    c8.metric("IoU@10% (top pixels)", f"{metrics['agreement_iou_top10']:.3f}")
 
 
 def _tab_single_image() -> None:
-    st.subheader("Tekil görsel analizi")
-    up = st.file_uploader("Yüz görseli (JPG / PNG)", type=["jpg", "jpeg", "png"])
+    st.subheader("Single image analysis")
+    up = st.file_uploader("Face image (JPG / PNG)", type=["jpg", "jpeg", "png"])
     if up is None:
-        st.info("Analiz için bir yüz fotoğrafı yükleyin.")
+        st.info("Upload a face photo to run analysis.")
         return
 
     try:
         inf = _load_ucf()
     except Exception as e:
-        st.error(f"Hata: {e}")
+        st.error(f"Error: {e}")
         return
 
     suffix = Path(up.name).suffix.lower() or ".png"
     if suffix not in {".jpg", ".jpeg", ".png"}:
-        st.error("Desteklenmeyen dosya türü.")
+        st.error("Unsupported file type.")
         return
 
     tmp_dir = Path(tempfile.mkdtemp(prefix="streamlit_ucf_"))
@@ -384,11 +377,11 @@ def _tab_single_image() -> None:
     src_path.write_bytes(up.getbuffer())
 
     pred: Optional[dict[str, Any]] = None
-    with st.spinner("Model tahmini yapılıyor…"):
+    with st.spinner("Running model prediction…"):
         try:
             pred = inf.predict(src_path)
         except Exception as e:
-            st.error(f"Hata: {e}")
+            st.error(f"Error: {e}")
             return
 
     _render_prediction(pred["label"], float(pred["confidence"]))
@@ -406,7 +399,7 @@ def _tab_single_image() -> None:
         resolution=inf._resolution,
     )
 
-    with st.spinner("Grad-CAM üretiliyor…"):
+    with st.spinner("Generating Grad-CAM…"):
         try:
             tensor = inf.preprocess(src_path).to(inf.device)
             grad_hm, grad_ov = generate_heatmap(
@@ -421,10 +414,10 @@ def _tab_single_image() -> None:
                 src_path, grad_hm, grad_ov, tmp_dir, prefix="gradcam"
             )
         except Exception as e:
-            st.error(f"Grad-CAM hatası: {e}")
+            st.error(f"Grad-CAM error: {e}")
             return
 
-    with st.spinner("LIME üretiliyor (birkaç dakika sürebilir)…"):
+    with st.spinner("Generating LIME (may take a few minutes)…"):
         try:
             lime_hm, lime_ov = generate_lime_explanation(
                 predict_fn,
@@ -436,10 +429,10 @@ def _tab_single_image() -> None:
                 src_path, lime_hm, lime_ov, tmp_dir, prefix="lime"
             )
         except Exception as e:
-            st.error(f"LIME hatası: {e}")
+            st.error(f"LIME error: {e}")
             return
 
-    with st.spinner("Faithfulness metrikleri hesaplanıyor…"):
+    with st.spinner("Computing faithfulness metrics…"):
         grad_m = evaluate_explanation(predict_fn, rgb01, grad_hm, target_cat, steps=8)
         lime_m = evaluate_explanation(predict_fn, rgb01, lime_hm, target_cat, steps=8)
         agree = compare_saliency_maps(grad_hm, lime_hm)
@@ -454,10 +447,10 @@ def _tab_single_image() -> None:
             "agreement_iou_top10": agree["iou_top10"],
         }
 
-    st.markdown("**Görsel karşılaştırma — iki XAI kategorisi**")
+    st.markdown("**Visual comparison — two XAI categories**")
     c1, c2, c3 = st.columns(3)
     with c1:
-        st.image(Image.open(src_path), caption="Orijinal", width="stretch")
+        st.image(Image.open(src_path), caption="Original", width="stretch")
     with c2:
         _render_method_badge("Grad-CAM", "Gradient · model-specific", "gradcam")
         st.image(grad_ov, caption="Grad-CAM overlay", width="stretch")
@@ -468,7 +461,7 @@ def _tab_single_image() -> None:
     _render_faithfulness_cards(metrics)
 
     provider = _active_llm_provider()
-    with st.spinner(f"{provider.capitalize()} denetim raporu hazırlanıyor…"):
+    with st.spinner(f"Preparing {provider.capitalize()} audit report…"):
         try:
             audit_text = get_llm_audit(
                 src_path,
@@ -479,13 +472,13 @@ def _tab_single_image() -> None:
                 metrics,
             )
         except Exception as e:
-            st.error(f"LLM hatası: {e}")
+            st.error(f"LLM error: {e}")
             audit_text = ""
 
     if audit_text:
         _render_audit(audit_text, provider)
 
-    with st.expander("Ham heatmap'ler"):
+    with st.expander("Raw heatmaps"):
         ec1, ec2 = st.columns(2)
         with ec1:
             st.image(np.uint8(255 * grad_hm), caption="Grad-CAM heatmap", width="stretch")
@@ -513,26 +506,25 @@ def _has_xai_metrics(df: pd.DataFrame) -> bool:
 
 
 def _render_xai_summary_tables(summary: dict[str, Any]) -> None:
-    """Readable tables from ``xai_summary.json``."""
-    st.markdown("##### Özet tablolar")
+    st.markdown("##### Summary tables")
 
     det = summary.get("detector_accuracy", {})
     det_df = pd.DataFrame(
         [
-            {"Metrik": "Genel doğruluk", "Değer": f"{det.get('overall', 0):.1%}"},
-            {"Metrik": "Gerçek sınıfı doğruluğu", "Değer": f"{det.get('real', 0):.1%}"},
-            {"Metrik": "Sahte sınıfı doğruluğu", "Değer": f"{det.get('fake', 0):.1%}"},
-            {"Metrik": "Örnek sayısı", "Değer": str(summary.get("n_samples", "—"))},
+            {"Metric": "Overall accuracy", "Value": f"{det.get('overall', 0):.1%}"},
+            {"Metric": "Real class accuracy", "Value": f"{det.get('real', 0):.1%}"},
+            {"Metric": "Fake class accuracy", "Value": f"{det.get('fake', 0):.1%}"},
+            {"Metric": "Sample count", "Value": str(summary.get("n_samples", "—"))},
         ]
     )
-    st.markdown("**Detector (UCF)** — model sınıflandırma performansı")
+    st.markdown("**Detector (UCF)** — classification performance")
     st.dataframe(det_df, hide_index=True, width="stretch")
 
     faith_labels = {
-        "deletion_auc_mean": ("Deletion AUC", "↓ düşük daha iyi"),
-        "insertion_auc_mean": ("Insertion AUC", "↑ yüksek daha iyi"),
-        "average_drop_mean": ("Average Drop", "↑ yüksek daha iyi"),
-        "average_increase_mean": ("Average Increase", "↑ yüksek daha iyi"),
+        "deletion_auc_mean": ("Deletion AUC", "↓ lower is better"),
+        "insertion_auc_mean": ("Insertion AUC", "↑ higher is better"),
+        "average_drop_mean": ("Average Drop", "↑ higher is better"),
+        "average_increase_mean": ("Average Increase", "↑ higher is better"),
     }
     gc = summary.get("gradcam_faithfulness", {})
     lm = summary.get("lime_faithfulness", {})
@@ -541,13 +533,13 @@ def _render_xai_summary_tables(summary: dict[str, Any]) -> None:
         for key, (label, hint) in faith_labels.items():
             rows.append(
                 {
-                    "Metrik": label,
-                    "Yorum": hint,
+                    "Metric": label,
+                    "Note": hint,
                     "Grad-CAM": f"{gc.get(key, 0):.4f}",
                     "LIME": f"{lm.get(key, 0):.4f}",
                 }
             )
-        st.markdown("**XAI faithfulness** — açıklamanın modele sadakati (accuracy değil)")
+        st.markdown("**XAI faithfulness** — explanation fidelity to the model (not accuracy)")
         st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
 
     agree = summary.get("cross_method_agreement", {})
@@ -555,26 +547,26 @@ def _render_xai_summary_tables(summary: dict[str, Any]) -> None:
         agree_df = pd.DataFrame(
             [
                 {
-                    "Metrik": "Spearman korelasyonu",
-                    "Değer": f"{agree.get('spearman_mean', 0):.4f}",
-                    "Yorum": "↑ iki yöntem benzer bölgeleri işaret ediyor",
+                    "Metric": "Spearman correlation",
+                    "Value": f"{agree.get('spearman_mean', 0):.4f}",
+                    "Note": "↑ both methods highlight similar regions",
                 },
                 {
-                    "Metrik": "IoU @ top %10",
-                    "Değer": f"{agree.get('iou_top10_mean', 0):.4f}",
-                    "Yorum": "↑ en önemli pikseller örtüşüyor",
+                    "Metric": "IoU @ top 10%",
+                    "Value": f"{agree.get('iou_top10_mean', 0):.4f}",
+                    "Note": "↑ top salient pixels overlap",
                 },
             ]
         )
-        st.markdown("**Grad-CAM ↔ LIME uyumu**")
+        st.markdown("**Grad-CAM ↔ LIME agreement**")
         st.dataframe(agree_df, hide_index=True, width="stretch")
 
-    with st.expander("Ham JSON (xai_summary.json)"):
+    with st.expander("Raw JSON (xai_summary.json)"):
         st.json(summary)
 
 
 def _tab_dataset_results() -> None:
-    st.subheader("Dataset sonuçları")
+    st.subheader("Dataset results")
 
     root = _project_root()
     choice = st.radio(
@@ -588,7 +580,7 @@ def _tab_dataset_results() -> None:
     summary_path = result_dir / "xai_summary.json"
 
     if not csv_path.is_file():
-        st.warning("Önce batch analizi çalıştırın.")
+        st.warning("Run batch analysis first.")
         st.code(
             "python analysis.py --dataset data/dataset1 --output results/dataset1",
             language="bash",
@@ -598,18 +590,18 @@ def _tab_dataset_results() -> None:
     try:
         df = pd.read_csv(csv_path)
     except Exception as e:
-        st.error(f"Hata: {e}")
+        st.error(f"Error: {e}")
         return
 
     required = {"image_path", "true_label", "predicted_label", "confidence"}
     if not required.issubset(df.columns):
-        st.error(f"results.csv beklenen kolonları içermiyor: {required}")
+        st.error(f"results.csv is missing expected columns: {required}")
         return
 
     grad_col = _overlay_col(df, "gradcam")
     lime_col = _overlay_col(df, "lime")
 
-    st.markdown("#### 1) Detector performansı (UCF)")
+    st.markdown("#### 1) Detector performance (UCF)")
     acc_real, acc_fake, acc_all = _accuracy_breakdown(df)
     m_real = df["true_label"] == "real"
     m_fake = df["true_label"] == "fake"
@@ -619,15 +611,15 @@ def _tab_dataset_results() -> None:
     n_real, n_fake, n_all = int(m_real.sum()), int(m_fake.sum()), len(df)
 
     m1, m2, m3, m4 = st.columns(4)
-    m1.metric("Genel doğruluk", f"{acc_all:.1%}", f"{c_all}/{n_all}")
-    m2.metric("Gerçek sınıfı", f"{acc_real:.1%}", f"{c_real}/{n_real}")
-    m3.metric("Sahte sınıfı", f"{acc_fake:.1%}", f"{c_fake}/{n_fake}")
-    m4.metric("Toplam örnek", str(n_all))
+    m1.metric("Overall accuracy", f"{acc_all:.1%}", f"{c_all}/{n_all}")
+    m2.metric("Real class", f"{acc_real:.1%}", f"{c_real}/{n_real}")
+    m3.metric("Fake class", f"{acc_fake:.1%}", f"{c_fake}/{n_fake}")
+    m4.metric("Total samples", str(n_all))
 
     if _has_xai_metrics(df):
-        st.markdown("#### 2) XAI faithfulness — nicel karşılaştırma")
+        st.markdown("#### 2) XAI faithfulness — quantitative comparison")
         st.caption(
-            "Bu metrikler **detector accuracy değil**, açıklamaların modele ne kadar sadık olduğunu ölçer."
+            "These metrics measure **explanation fidelity to the model**, not detector accuracy."
         )
 
         if summary_path.is_file():
@@ -637,21 +629,21 @@ def _tab_dataset_results() -> None:
 
         xai_cols = st.columns(4)
         xai_cols[0].metric(
-            "Grad-CAM Del. AUC (ort.)",
+            "Grad-CAM Del. AUC (mean)",
             f"{df['gradcam_deletion_auc'].mean():.3f}",
-            help="Düşük = önemli pikseller silinince güven hızlı düşer",
+            help="Lower = confidence drops faster when salient pixels are removed",
         )
         xai_cols[1].metric(
-            "LIME Del. AUC (ort.)",
+            "LIME Del. AUC (mean)",
             f"{df['lime_deletion_auc'].mean():.3f}",
         )
         xai_cols[2].metric(
-            "Grad-CAM Ins. AUC (ort.)",
+            "Grad-CAM Ins. AUC (mean)",
             f"{df['gradcam_insertion_auc'].mean():.3f}",
-            help="Yüksek = önemli pikseller eklenince güven hızlı artar",
+            help="Higher = confidence rises faster when salient pixels are added",
         )
         xai_cols[3].metric(
-            "Uyum Spearman (ort.)",
+            "Agreement Spearman (mean)",
             f"{df['agreement_spearman'].mean():.3f}",
         )
 
@@ -675,10 +667,10 @@ def _tab_dataset_results() -> None:
             means = [g.mean(), l.mean()]
             ax.bar(["Grad-CAM", "LIME"], means, color=[_THEME["gradcam"], _THEME["lime"]], width=0.55)
             ax.set_title(labels[key])
-            ax.set_ylabel("Ortalama")
+            ax.set_ylabel("Mean")
             for i, v in enumerate(means):
                 ax.text(i, v, f"{v:.3f}", ha="center", va="bottom", fontsize=9)
-        fig.suptitle("Grad-CAM vs LIME — faithfulness metrikleri", fontsize=12)
+        fig.suptitle("Grad-CAM vs LIME — faithfulness metrics", fontsize=12)
         fig.tight_layout()
         _style_figure(fig)
         st.pyplot(fig)
@@ -692,26 +684,26 @@ def _tab_dataset_results() -> None:
             alpha=0.8,
             edgecolor="none",
         )
-        ax2.set_xlabel("Spearman korelasyonu (Grad-CAM vs LIME)")
-        ax2.set_ylabel("Örnek sayısı")
-        ax2.set_title("Çapraz yöntem uyumu dağılımı")
+        ax2.set_xlabel("Spearman correlation (Grad-CAM vs LIME)")
+        ax2.set_ylabel("Sample count")
+        ax2.set_title("Cross-method agreement distribution")
         fig2.tight_layout()
         _style_figure(fig2)
         st.pyplot(fig2)
         plt.close(fig2)
     else:
         st.info(
-            "Bu results.csv eski formatta (XAI metrikleri yok). "
-            "`python analysis.py` ile yeniden üretin."
+            "This results.csv uses an older format (no XAI metrics). "
+            "Re-run with `python analysis.py`."
         )
 
-    st.markdown("#### 3) Nitel örnekler (Grad-CAM + LIME)")
+    st.markdown("#### 3) Qualitative examples (Grad-CAM + LIME)")
     st.caption(
-        "Grad-CAM: gradient ısı haritası. LIME: superpixel önem haritası (renkli overlay). "
-        "İkisi de **modelin tahmin gerekçesini** gösterir; Grad-CAM sürekli, LIME bölgesel olabilir."
+        "Grad-CAM: gradient heatmap. LIME: superpixel importance map (colored overlay). "
+        "Both show **why the model made its prediction**; Grad-CAM is continuous, LIME can be regional."
     )
     if lime_col not in df.columns:
-        st.caption("LIME overlay kolonu yok; yalnızca Grad-CAM gösteriliyor.")
+        st.caption("No LIME overlay column; showing Grad-CAM only.")
 
     df_r = df[df["true_label"] == "real"]
     df_f = df[df["true_label"] == "fake"]
@@ -723,7 +715,7 @@ def _tab_dataset_results() -> None:
         st.markdown(f"**{title}**")
         for _, row in subset.iterrows():
             cols = st.columns(3)
-            cols[0].caption(f"Gerçek etiket: {row['true_label']} → tahmin: {row['predicted_label']}")
+            cols[0].caption(f"True label: {row['true_label']} → prediction: {row['predicted_label']}")
             gp = Path(row[grad_col]) if grad_col in row and pd.notna(row[grad_col]) else None
             lp = Path(row[lime_col]) if lime_col in row and pd.notna(row.get(lime_col)) else None
             with cols[0]:
@@ -757,10 +749,10 @@ def _tab_dataset_results() -> None:
                 )
             st.divider()
 
-    _show_sample_row("Gerçek etiketli örnekler", pick_r)
-    _show_sample_row("Sahte etiketli örnekler", pick_f)
+    _show_sample_row("Real-labeled examples", pick_r)
+    _show_sample_row("Fake-labeled examples", pick_f)
 
-    st.markdown("#### 4) Detector güven dağılımı")
+    st.markdown("#### 4) Detector confidence distribution")
     fig3, ax3 = plt.subplots(figsize=(9, 4))
     conf_r = df.loc[m_real, "confidence"].astype(float)
     conf_f = df.loc[m_fake, "confidence"].astype(float)
@@ -768,7 +760,7 @@ def _tab_dataset_results() -> None:
         conf_r,
         bins=20,
         alpha=0.65,
-        label="Gerçek (true_label)",
+        label="Real (true_label)",
         color=_THEME["real"],
         density=True,
         edgecolor="none",
@@ -777,15 +769,15 @@ def _tab_dataset_results() -> None:
         conf_f,
         bins=20,
         alpha=0.65,
-        label="Sahte (true_label)",
+        label="Fake (true_label)",
         color=_THEME["fake"],
         density=True,
         edgecolor="none",
     )
-    ax3.set_xlabel("Confidence (tahmin edilen sınıf)")
-    ax3.set_ylabel("Yoğunluk")
+    ax3.set_xlabel("Confidence (predicted class)")
+    ax3.set_ylabel("Density")
     ax3.legend(loc="upper right")
-    ax3.set_title("UCF confidence dağılımı")
+    ax3.set_title("UCF confidence distribution")
     fig3.tight_layout()
     _style_figure(fig3)
     st.pyplot(fig3)
@@ -796,13 +788,13 @@ def main() -> None:
     provider = _active_llm_provider()
     _inject_styles()
 
-    st.title("Deepfake tespiti — UCF + Grad-CAM + LIME")
+    st.title("Deepfake detection — UCF + Grad-CAM + LIME")
     st.caption(
-        f"İki farklı XAI kategorisi (gradient vs perturbation), faithfulness metrikleri "
-        f"ve {provider.capitalize()} ile nitel denetim."
+        f"Two XAI categories (gradient vs perturbation), faithfulness metrics, "
+        f"and qualitative audit with {provider.capitalize()}."
     )
 
-    tab1, tab2 = st.tabs(["Tekil analiz", "Dataset sonuçları"])
+    tab1, tab2 = st.tabs(["Single image", "Dataset results"])
     with tab1:
         _tab_single_image()
     with tab2:

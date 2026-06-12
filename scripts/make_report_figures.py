@@ -1,4 +1,3 @@
-"""Generate figures for the final report."""
 from __future__ import annotations
 
 import shutil
@@ -16,10 +15,9 @@ from xai import lime_overlay_for_display
 
 OUT = ROOT / "report_figures"
 
-# Hand-picked rows (avoid unsuitable thumbnails in the report).
 PICKS: dict[str, dict[str, int]] = {
-    "dataset1": {"correct": 0, "wrong": 0},  # first correct / first wrong in CSV order
-    "dataset2": {"correct": 7, "wrong": 2},  # clothed face portraits (skip row 0)
+    "dataset1": {"correct": 0, "wrong": 0},
+    "dataset2": {"correct": 7, "wrong": 2},
 }
 
 
@@ -35,7 +33,6 @@ def _row_by_pick(df: pd.DataFrame, ds: str, kind: str) -> pd.Series:
 
 
 def _save_qual_triplet(ds: str, row: pd.Series) -> None:
-    """Save qual_{ds}_{orig,gradcam,lime}.png for report assets."""
     orig = Path(str(row["gradcam_overlay_path"]).replace("_gradcam_overlay", "_gradcam_original"))
     gc = Path(row["gradcam_overlay_path"])
     lp = Path(row["lime_overlay_path"])

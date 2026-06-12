@@ -1,5 +1,3 @@
-"""Balanced random sampling from dataset folders (real / fake)."""
-
 from __future__ import annotations
 
 import glob
@@ -17,7 +15,6 @@ _IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png"}
 
 
 def _list_images(folder: Path) -> List[Path]:
-    """All images under ``folder`` (including nested dirs), e.g. ``real/00/``, ``real/01/``."""
     if not folder.is_dir():
         return []
     seen: set[Path] = set()
@@ -39,37 +36,22 @@ def load_samples(
     n_fake: int = 100,
     seed: int = 42,
 ) -> List[Sample]:
-    """
-    Scan ``dataset_path/real/`` and ``dataset_path/fake/`` recursively (nested subfolders
-    included), pick ``n_real`` / ``n_fake`` images at random (reproducible with ``seed=42``).
-
-    Returns:
-        List of ``{"path": str, "label": "real"|"fake"}`` (all paths absolute as strings).
-    """
     root = Path(dataset_path).resolve()
     real_dir = root / "real"
     fake_dir = root / "fake"
 
     if not real_dir.is_dir():
-        raise FileNotFoundError(
-            f"Missing folder: {real_dir}. Expected ``{root / 'real'}`` with images."
-        )
+        raise FileNotFoundError(f"Missing folder: {real_dir}. Expected {root / 'real'} with images.")
     if not fake_dir.is_dir():
-        raise FileNotFoundError(
-            f"Missing folder: {fake_dir}. Expected ``{root / 'fake'}`` with images."
-        )
+        raise FileNotFoundError(f"Missing folder: {fake_dir}. Expected {root / 'fake'} with images.")
 
     real_paths = _list_images(real_dir)
     fake_paths = _list_images(fake_dir)
 
     if len(real_paths) < n_real:
-        raise ValueError(
-            f"Not enough real images in {real_dir}: found {len(real_paths)}, need {n_real}."
-        )
+        raise ValueError(f"Not enough real images in {real_dir}: found {len(real_paths)}, need {n_real}.")
     if len(fake_paths) < n_fake:
-        raise ValueError(
-            f"Not enough fake images in {fake_dir}: found {len(fake_paths)}, need {n_fake}."
-        )
+        raise ValueError(f"Not enough fake images in {fake_dir}: found {len(fake_paths)}, need {n_fake}.")
 
     rng = random.Random(seed)
     pick_real = rng.sample(real_paths, n_real)
