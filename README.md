@@ -17,8 +17,6 @@ ain431_project/
 ├── analysis.py         # Batch evaluation → results.csv
 ├── dataset_loader.py   # Balanced random sampling (100+100)
 ├── requirements.txt
-├── scripts/
-│   └── make_report_figures.py
 └── DeepfakeBench/      # NOT in git — clone separately (see below)
 ```
 

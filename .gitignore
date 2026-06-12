@@ -1,17 +1,27 @@
 # Secrets
 .env
+.streamlit/secrets.toml
 
-# Large / local data
+# Model weights
+*.pth
+*.pt
+*.ckpt
+
+# Datasets & batch outputs (large)
 data/
 results/
 
 # Third-party (clone separately)
 DeepfakeBench/
 
-# Report (submitted as PDF separately)
+# Report, figures, submission (not runtime code)
 report_template/
 report_figures/
+scripts/
 to_upload/
+tosubmit/
+*.pdf
+*.zip
 
 # Dev notes
 cursor_prompt.md
@@ -26,11 +36,16 @@ dist/
 build/
 .venv/
 venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.ipynb_checkpoints/
+*.log
 
-# Model weights
-*.pth
-*.pt
-*.ckpt
+# Streamlit local config (optional; app runs without it)
+.streamlit/
 
 # OS / IDE
 .DS_Store
@@ -38,6 +53,3 @@ Thumbs.db
 .idea/
 .vscode/
 *.swp
-
-# Streamlit secrets (if used)
-.streamlit/secrets.toml
