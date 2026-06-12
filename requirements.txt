@@ -1,0 +1,48 @@
+# DeepfakeBench: upstream documents install.sh + Python 3.7.2 (see DeepfakeBench/README.md).
+# This file targets local dev on newer Python (e.g. 3.10–3.12). For exact paper reproduction, use Docker or their conda env.
+
+torch
+torchvision
+torchaudio
+numpy
+pandas
+Pillow
+opencv-python
+pyyaml
+tqdm
+scipy
+scikit-learn
+scikit-image
+albumentations
+efficientnet-pytorch
+timm
+segmentation-models-pytorch
+einops
+kornia
+transformers
+tensorboard
+loralib
+filterpy
+simplejson
+fvcore
+imutils
+imageio
+imgaug
+seaborn
+matplotlib
+setuptools
+git+https://github.com/openai/CLIP.git
+
+# Project (cursor_prompt.md Adım 0)
+grad-cam
+lime
+streamlit
+groq
+google-generativeai
+python-dotenv
+
+# torchtoolbox may fail on some platforms; install if available.
+# torchtoolbox==0.1.8.2
+
+# dlib only needed for some dataset preprocessing in DeepfakeBench, not for UCF inference alone.
+# dlib

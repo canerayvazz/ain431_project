@@ -1,0 +1,43 @@
+# Secrets
+.env
+
+# Large / local data
+data/
+results/
+
+# Third-party (clone separately)
+DeepfakeBench/
+
+# Report (submitted as PDF separately)
+report_template/
+report_figures/
+to_upload/
+
+# Dev notes
+cursor_prompt.md
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+dist/
+build/
+.venv/
+venv/
+
+# Model weights
+*.pth
+*.pt
+*.ckpt
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# Streamlit secrets (if used)
+.streamlit/secrets.toml
